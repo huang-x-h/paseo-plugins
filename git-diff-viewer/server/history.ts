@@ -18,7 +18,7 @@ export async function fetchBranches({ directory }: RpcInput<typeof fetchBranches
   const remotes = (await git(directory, ["remote"])).trim();
   if (!remotes) return { fetched: false };
   try {
-    await git(directory, ["-c", "fetch.prune=false", "-c", "fetch.pruneTags=false", "fetch", "--all", "--no-tags", "--no-recurse-submodules", "--no-prune"], 120000);
+    await git(directory, ["-c", "fetch.pruneTags=false", "fetch", "--all", "--no-tags", "--no-recurse-submodules", "--prune"], 120000);
     return { fetched: true };
   } catch {
     throw new Error("获取源端分支失败。请检查网络和 daemon 所在机器的 Git 凭据，或在仓库终端执行 git fetch 查看详情。");

@@ -10,7 +10,7 @@ A Paseo plugin that shows the Git repositories of a workspace, their uncommitted
 - Two scopes: uncommitted work in the working tree (staged, unstaged, and untracked) and local branch changes since the merge base with a selected source branch.
 - Full file content view alongside the diff for every file.
 - History view: browse local and remote branch history, read commit messages, and inspect the files a commit changed.
-- Refresh fetches all remotes for the selected repository, updating local remote-tracking refs without switching branches or uploading code.
+- Refresh fetches all remotes for the selected repository and prunes stale tracking refs without switching branches or uploading code.
 
 ## Requirements
 

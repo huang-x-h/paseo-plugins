@@ -61,6 +61,12 @@ const git = (...args) => cp.execFileSync('git', args, { cwd: dir, encoding: 'utf
       assert(!(await history.getBranches({ directory: clone })).branches.some((b) => b.ref === 'refs/remotes/origin/new-source-branch'));
       assert.equal((await history.fetchBranches({ directory: clone })).fetched, true);
       assert((await history.getBranches({ directory: clone })).branches.some((b) => b.ref === 'refs/remotes/origin/new-source-branch'));
+      cp.execFileSync('git', ['-C', clone, 'branch', 'new-source-branch', 'refs/remotes/origin/new-source-branch']);
+      cp.execFileSync('git', ['--git-dir', bare, 'update-ref', '-d', 'refs/heads/new-source-branch']);
+      assert.equal((await history.fetchBranches({ directory: clone })).fetched, true);
+      const afterPrune = await history.getBranches({ directory: clone });
+      assert(!afterPrune.branches.some((b) => b.ref === 'refs/remotes/origin/new-source-branch'));
+      assert(afterPrune.branches.some((b) => b.ref === 'refs/heads/new-source-branch'));
     } finally { fs.rmSync(fetchFixture, { recursive: true, force: true }); }
     await assert.rejects(diff.getDiff({ directory: dir, mode: 'upstream', file: null }), /上游/);
     git('remote', 'add', 'origin', 'https://example.invalid/repo.git');
