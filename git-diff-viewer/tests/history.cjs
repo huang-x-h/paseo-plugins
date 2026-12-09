@@ -17,11 +17,26 @@ const history = load('server/history.ts', { './diff': diff });
 const repositories = load('server/repositories.ts', { './diff': diff });
 const fileContent = load('server/file.ts', { './diff': diff });
 const { matchingRemote } = load('client/branch-selection.ts');
+const { refreshRepositoryQueries } = load('client/refresh.ts');
+const { QueryClient, QueryObserver } = require('@tanstack/react-query');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'paseo-git-history-'));
 const git = (...args) => cp.execFileSync('git', args, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
 
 (async () => {
   try {
+    const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, staleTime: Infinity } } });
+    let fetches = 0;
+    const observer = new QueryObserver(queryClient, { queryKey: ['git-diff-files', 'repo-a'], queryFn: async () => ++fetches, staleTime: Infinity });
+    const unsubscribe = observer.subscribe(() => {});
+    await observer.refetch();
+    const beforeRefresh = fetches;
+    queryClient.setQueryData(['git-history', 'repo-a'], 'cached');
+    queryClient.setQueryData(['git-history', 'repo-b'], 'other');
+    await refreshRepositoryQueries(queryClient, 'repo-a');
+    assert.equal(fetches, beforeRefresh + 1);
+    assert.equal(queryClient.getQueryState(['git-history', 'repo-a']).isInvalidated, true);
+    assert.equal(queryClient.getQueryState(['git-history', 'repo-b']).isInvalidated, false);
+    unsubscribe(); queryClient.clear();
     const remoteBranches = ['origin/main', 'origin/feature/test', 'upstream/feature/test', 'upstream/other'].map((name) => ({ name, ref: `refs/remotes/${name}` }));
     assert.equal(matchingRemote('refs/heads/feature/test', remoteBranches, 'upstream/feature/test', 'feature/test'), 'refs/remotes/upstream/feature/test');
     assert.equal(matchingRemote('refs/heads/feature/test', remoteBranches, 'origin/main', 'main'), 'refs/remotes/origin/feature/test');
@@ -35,6 +50,18 @@ const git = (...args) => cp.execFileSync('git', args, { cwd: dir, encoding: 'utf
     git('branch', 'other');
     fs.writeFileSync(path.join(dir, 'file name.txt'), 'second\n'); git('commit', '-am', 'second');
     const second = git('rev-parse', 'HEAD');
+    assert.equal((await history.fetchBranches({ directory: dir })).fetched, false);
+    const fetchFixture = fs.mkdtempSync(path.join(os.tmpdir(), 'paseo-fetch-'));
+    try {
+      const bare = path.join(fetchFixture, 'source.git');
+      const clone = path.join(fetchFixture, 'clone');
+      cp.execFileSync('git', ['clone', '--bare', dir, bare], { stdio: 'ignore' });
+      cp.execFileSync('git', ['clone', bare, clone], { stdio: 'ignore' });
+      cp.execFileSync('git', ['--git-dir', bare, 'update-ref', 'refs/heads/new-source-branch', second]);
+      assert(!(await history.getBranches({ directory: clone })).branches.some((b) => b.ref === 'refs/remotes/origin/new-source-branch'));
+      assert.equal((await history.fetchBranches({ directory: clone })).fetched, true);
+      assert((await history.getBranches({ directory: clone })).branches.some((b) => b.ref === 'refs/remotes/origin/new-source-branch'));
+    } finally { fs.rmSync(fetchFixture, { recursive: true, force: true }); }
     await assert.rejects(diff.getDiff({ directory: dir, mode: 'upstream', file: null }), /上游/);
     git('remote', 'add', 'origin', 'https://example.invalid/repo.git');
     git('update-ref', 'refs/remotes/origin/test', first);

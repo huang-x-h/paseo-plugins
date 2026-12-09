@@ -8,12 +8,12 @@ import { diffRpc } from "../shared/diff";
 const exec = promisify(execFile);
 const MAX_OUTPUT = 4 * 1024 * 1024;
 
-export async function git(directory: string, args: string[]) {
+export async function git(directory: string, args: string[], timeout = 15000) {
   const { stdout } = await exec("git", ["--no-pager", "--literal-pathspecs", ...args], {
     cwd: directory,
     encoding: "utf8",
     maxBuffer: MAX_OUTPUT,
-    timeout: 15000,
+    timeout,
     env: { ...process.env, GIT_OPTIONAL_LOCKS: "0", GIT_TERMINAL_PROMPT: "0" },
   });
   return stdout;

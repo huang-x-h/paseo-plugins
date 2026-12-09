@@ -1,12 +1,14 @@
 import { type PluginClientContext, type PluginWorkspacePanelProps, useRpc, useTabState, useWorkspace } from "@getpaseo/plugin/client";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Pressable, ScrollView, Text, TextInput, View } from "react-native";
 import { z } from "zod";
 import { DiffPanel } from "./client/diff";
 import { HistoryPanel } from "./client/history";
+import { refreshRepositoryQueries } from "./client/refresh";
 import { useSharedPanelState } from "./client/shared-state";
 import { repositoriesRpc } from "./shared/repositories";
+import { fetchBranchesRpc } from "./shared/history";
 
 type Tab = "changes" | "history";
 
@@ -21,6 +23,10 @@ function GitPanel(props: PluginWorkspacePanelProps) {
   const { theme, layout, workspaceId, tab: panelTab } = props;
   const directory = useWorkspace(workspaceId, (workspace) => workspace.directory) ?? "";
   const getRepositories = useRpc(repositoriesRpc);
+  const fetchBranches = useRpc(fetchBranchesRpc);
+  const [fetchError, setFetchError] = useState("");
+  const queryClient = useQueryClient();
+  const [refreshing, setRefreshing] = useState(false);
   const [persisted, setPersisted] = useTabState(panelTab, panelStateSchema, { selected: "", extraRoots: [], tab: "changes" } satisfies PanelState);
   const [filter, setFilter] = useState("");
   const [repoPicker, setRepoPicker] = useState(false);
@@ -51,10 +57,25 @@ function GitPanel(props: PluginWorkspacePanelProps) {
   const activeText = { color: theme.colors.accentForeground };
   const changed = currentRepo ? currentRepo.staged + currentRepo.unstaged + currentRepo.untracked + currentRepo.conflicts : 0;
   const matched = repositories.filter((repo) => repo.directory.toLowerCase().includes(filter.trim().toLowerCase()));
+  const refresh = async () => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setFetchError("");
+    try {
+      if (current) {
+        try { await fetchBranches({ directory: current }); }
+        catch (error) { setFetchError(error instanceof Error ? error.message : String(error)); }
+      }
+      await Promise.all([
+        result.refetch(),
+        refreshRepositoryQueries(queryClient, current),
+      ]);
+    } finally { setRefreshing(false); }
+  };
   return <View style={{ flex: 1, backgroundColor: theme.colors.surface0 }}>
     <View style={{ flexDirection: "row", flexWrap: "wrap", paddingHorizontal: layout.compact ? 10 : 16, paddingTop: 10, gap: 8 }}>
-      {([ ["changes", "工作区改动"], ["history", "分支与历史"] ] as const).map(([id, title]) => <Pressable key={id} accessibilityRole="button" onPress={() => setTab(id)} style={{ padding: 8, borderRadius: 5, ...(tab === id ? active : {}) }}><Text style={tab === id ? activeText : text}>{title}</Text></Pressable>)}
-      <Pressable accessibilityRole="button" accessibilityLabel="刷新仓库列表" onPress={() => void result.refetch()} style={{ padding: 8, borderRadius: 5, borderWidth: 1, borderColor: theme.colors.border }}><Text style={text}>{result.isFetching ? "刷新中…" : "刷新"}</Text></Pressable>
+      {([ ["changes", "查看改动"], ["history", "提交历史"] ] as const).map(([id, title]) => <Pressable key={id} accessibilityRole="button" onPress={() => setTab(id)} style={{ padding: 8, borderRadius: 5, ...(tab === id ? active : {}) }}><Text style={tab === id ? activeText : text}>{title}</Text></Pressable>)}
+      <Pressable accessibilityRole="button" accessibilityLabel="刷新仓库和当前内容，并获取当前仓库的源端分支" accessibilityState={{ disabled: refreshing }} disabled={refreshing} onPress={() => void refresh()} style={{ padding: 8, borderRadius: 5, borderWidth: 1, borderColor: theme.colors.border }}><Text style={text}>{refreshing ? "刷新中…" : "刷新（含源端）"}</Text></Pressable>
     </View>
     <View style={{ flex: 1, minHeight: 0, gap: 8, padding: layout.compact ? 8 : 12 }}>
       <View style={{ gap: 6 }}>
@@ -80,7 +101,10 @@ function GitPanel(props: PluginWorkspacePanelProps) {
           </ScrollView>
         </View>}
       </View>
+      {fetchError && <Text selectable style={text}>{fetchError} 本地内容已刷新。</Text>}
       {result.error && <Text selectable style={text}>扫描失败：{result.error instanceof Error ? result.error.message : String(result.error)}</Text>}
+      {result.data?.truncated && <Text style={muted}>仓库扫描达到上限，列表可能不完整。</Text>}
+      {!!result.data?.warnings.length && <Text style={muted} selectable>部分目录扫描失败：{result.data.warnings[0]}{result.data.warnings.length > 1 ? `（共 ${result.data.warnings.length} 项）` : ""}</Text>}
       {result.data?.suggestions.map((suggestion) => <View key={suggestion.directory} style={{ gap: 6 }}>
         <Text style={muted}>工作区内没有仓库。上级目录 {suggestion.directory} 下有 {suggestion.repositoryCount} 个仓库。</Text>
         <Pressable accessibilityRole="button" onPress={() => setExtraRoots([...extraRoots, suggestion.directory])} style={button}><Text style={text}>扫描该目录</Text></Pressable>

@@ -1,5 +1,5 @@
 import type { RpcInput } from "@getpaseo/plugin";
-import { branchesRpc, commitRpc, historyRpc } from "../shared/history";
+import { branchesRpc, commitRpc, fetchBranchesRpc, historyRpc } from "../shared/history";
 import { git } from "./diff";
 
 export async function getBranches({ directory }: RpcInput<typeof branchesRpc>) {
@@ -12,6 +12,17 @@ export async function getBranches({ directory }: RpcInput<typeof branchesRpc>) {
     return { ref, name };
   }).filter(({ ref }) => !ref.endsWith("/HEAD"));
   return { current: current.trim(), branches };
+}
+
+export async function fetchBranches({ directory }: RpcInput<typeof fetchBranchesRpc>) {
+  const remotes = (await git(directory, ["remote"])).trim();
+  if (!remotes) return { fetched: false };
+  try {
+    await git(directory, ["-c", "fetch.prune=false", "-c", "fetch.pruneTags=false", "fetch", "--all", "--no-tags", "--no-recurse-submodules", "--no-prune"], 120000);
+    return { fetched: true };
+  } catch {
+    throw new Error("获取源端分支失败。请检查网络和 daemon 所在机器的 Git 凭据，或在仓库终端执行 git fetch 查看详情。");
+  }
 }
 
 export async function getHistory({ directory, ref, skip }: RpcInput<typeof historyRpc>) {

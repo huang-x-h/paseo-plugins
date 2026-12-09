@@ -7,6 +7,11 @@ export const branchesRpc = defineRpc({
   input: z.object({ directory: z.string().min(1) }),
   output: z.object({ current: z.string(), branches: z.array(z.object({ ref: z.string(), name: z.string() })) }),
 });
+export const fetchBranchesRpc = defineRpc({
+  name: "git.fetch-branches",
+  input: z.object({ directory: z.string().min(1) }),
+  output: z.object({ fetched: z.boolean() }),
+});
 export const historyRpc = defineRpc({
   name: "git.history",
   input: z.object({ directory: z.string().min(1), ref: z.string(), skip: z.number().int().min(0).max(100000) }),

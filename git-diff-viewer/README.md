@@ -7,10 +7,10 @@ A Paseo plugin that shows the Git repositories of a workspace, their uncommitted
 - Scans the workspace for Git repositories and lists branch, upstream tracking status, change counts, and the latest commit.
 - Switches between repositories from a dropdown, with path search.
 - Changes view: per-file diffs with line numbers and full-row add/delete backgrounds, plus added and deleted line totals.
-- Two scopes: uncommitted work in the working tree (staged, unstaged, and untracked) and upstream versus local HEAD.
+- Two scopes: uncommitted work in the working tree (staged, unstaged, and untracked) and local branch changes since the merge base with a selected source branch.
 - Full file content view alongside the diff for every file.
 - History view: browse local and remote branch history, read commit messages, and inspect the files a commit changed.
-- Read-only. The plugin never modifies a repository, switches branches, or uploads code.
+- Refresh fetches all remotes for the selected repository, updating local remote-tracking refs without switching branches or uploading code.
 
 ## Requirements
 
